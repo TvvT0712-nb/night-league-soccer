@@ -17,7 +17,7 @@ const PASS = new Set(['Space']);
 const SHOOT = new Set(['ShiftLeft', 'ShiftRight']);
 const SPRINT = new Set(['ControlLeft', 'ControlRight']);
 const PAUSE = new Set(['KeyP']);
-const PENALTY = new Set(['Digit1', 'Digit2', 'Digit3']);
+const PENALTY = new Set(['Digit1', 'Digit2', 'Digit3', 'Digit4']);
 
 export function createInput(canvas) {
   const held = new Set();

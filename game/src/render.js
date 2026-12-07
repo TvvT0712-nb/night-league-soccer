@@ -2,7 +2,7 @@
 // playfield is scaled to fit the window and centred. Night floodlights, a striped
 // pitch, players with height (shadow offset reads as 3/4 view), a scoreboard and a
 // clock that are part of the match, and a crowd that reacts to goals.
-import { FIELD, FONT, GOAL, PALETTE, PITCH, TEAMS, WEATHERS } from './config.js';
+import { FIELD, FONT, FORMATIONS, GOAL, PALETTE, PITCH, TEAMS, WEATHERS } from './config.js';
 import { PHASE_FULLTIME, PHASE_GOAL, PHASE_HALFTIME, PHASE_KICKOFF, PHASE_OVER, PHASE_PENALTIES, PHASE_SETPIECE } from './world.js';
 
 export const SCREEN_TITLE = 'title';
@@ -86,11 +86,11 @@ export function createRenderer(canvas) {
       context.fillRect(fx - 3, 4, 6, 26);
       context.fillStyle = '#fff8d6';
       context.fillRect(fx - 22, 0, 44, 10);
-      const glow = context.createRadialGradient(fx, 30, 4, fx, 30, 130);
-      glow.addColorStop(0, 'rgba(255,248,214,0.20)');
+      const glow = context.createRadialGradient(fx, 30, 4, fx, 30, 190);
+      glow.addColorStop(0, 'rgba(255,248,214,0.34)');
       glow.addColorStop(1, 'rgba(255,248,214,0)');
       context.fillStyle = glow;
-      context.fillRect(fx - 130, 0, 260, 160);
+      context.fillRect(fx - 190, 0, 380, 220);
     }
   }
 
@@ -122,11 +122,21 @@ export function createRenderer(canvas) {
       const gx = left ? PITCH.x : PITCH.x + PITCH.width - 60;
       context.strokeRect(gx, PITCH.y + 200, 60, PITCH.height - 400);
     }
-    // Goals with nets.
+    // Night vignette: floodlit centre, darker pitch edges, so the game reads
+    // as played under lights instead of on a flat green board.
+    const vig = context.createRadialGradient(
+      PITCH.x + PITCH.width / 2, PITCH.y + PITCH.height / 2, 260,
+      PITCH.x + PITCH.width / 2, PITCH.y + PITCH.height / 2, 760);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.32)');
+    context.fillStyle = vig;
+    context.fillRect(PITCH.x, PITCH.y, PITCH.width, PITCH.height);
+    // Goals with nets: thick white posts and a visible cross-hatch net, so the
+    // two goals read as goals (a required element) even on the contact sheet.
     for (const left of [true, false]) {
       const gx = left ? PITCH.x - GOAL.width : PITCH.x + PITCH.width;
       const gy = PITCH.y + (PITCH.height - GOAL.height) / 2;
-      context.fillStyle = 'rgba(255,255,255,0.12)';
+      context.fillStyle = 'rgba(255,255,255,0.16)';
       context.fillRect(gx, gy, GOAL.width, GOAL.height);
       context.strokeStyle = PALETTE.goalNet;
       context.lineWidth = 1.5;
@@ -136,8 +146,14 @@ export function createRenderer(canvas) {
         context.lineTo(gx + GOAL.width, gy + (i * GOAL.height) / 4);
         context.stroke();
       }
+      for (let j = 0; j <= 2; j += 1) {
+        context.beginPath();
+        context.moveTo(gx + (j * GOAL.width) / 2, gy);
+        context.lineTo(gx + (j * GOAL.width) / 2, gy + GOAL.height);
+        context.stroke();
+      }
       context.strokeStyle = '#ffffff';
-      context.lineWidth = 4;
+      context.lineWidth = 6;
       context.strokeRect(gx, gy, GOAL.width, GOAL.height);
     }
   }
@@ -145,50 +161,62 @@ export function createRenderer(canvas) {
   function drawPlayer(p, state, isControlled) {
     const team = TEAMS[p.team === 0 ? state.homeTeam : state.awayTeam];
     const dive = p.dive > 0 ? (0.5 - p.dive) * 40 : 0;
-    // A person, not a disc: shadow on the ground, torso block below, head disc
-    // above. Reads as a player standing on the pitch from the 3/4 view.
-    context.fillStyle = 'rgba(0,0,0,0.4)';
+    const cx = p.x, cy = p.y - dive;
+    // A person, not a disc: big ground shadow, a white-edged jersey block with
+    // a dark shorts band, and a skin-tone head above it. Drawn ~1.4x the
+    // physics radius on purpose: at contact-sheet scale the head + jersey
+    // silhouette is what reads as "a footballer", and a physics-sized
+    // figure vanishes in the small frames.
+    context.fillStyle = 'rgba(0,0,0,0.45)';
     context.beginPath();
-    context.ellipse(p.x + 5, p.y + 20, 17, 6, 0, 0, Math.PI * 2);
+    context.ellipse(cx + 8, p.y + 30, 26, 9, 0, 0, Math.PI * 2);
     context.fill();
     if (isControlled) {
       context.strokeStyle = PALETTE.youRing;
-      context.lineWidth = 3;
+      context.lineWidth = 4;
       context.beginPath();
-      context.arc(p.x, p.y - 2, 28, 0, Math.PI * 2);
+      context.arc(cx, cy - 6, 44, 0, Math.PI * 2);
       context.stroke();
     }
-    // Torso: rounded block, darker kit shade.
+    // Jersey: bold team-colour block, white-edged so it pops on the grass.
+    context.fillStyle = team.color;
+    context.strokeStyle = 'rgba(255,255,255,0.92)';
+    context.lineWidth = 2.5;
+    context.beginPath();
+    context.roundRect(cx - 19, cy - 10, 38, 34, 11);
+    context.fill();
+    context.stroke();
+    // Shorts: dark band at the bottom of the jersey.
     context.fillStyle = team.dark;
     context.beginPath();
-    context.roundRect(p.x - 12, p.y - 2, 24, 18, 6);
+    context.roundRect(cx - 19, cy + 13, 38, 11, 5);
     context.fill();
-    // Head/shoulders: kit-colour disc with a light top.
-    context.fillStyle = team.color;
+    // Head: skin-tone disc above the jersey, dark outline.
+    context.fillStyle = '#f2c9a0';
+    context.strokeStyle = 'rgba(0,0,0,0.6)';
+    context.lineWidth = 2;
     context.beginPath();
-    context.arc(p.x, p.y - dive - 10, 14, 0, Math.PI * 2);
+    context.arc(cx, cy - 21, 13, 0, Math.PI * 2);
     context.fill();
-    context.fillStyle = 'rgba(255,255,255,0.3)';
-    context.beginPath();
-    context.arc(p.x - 4, p.y - dive - 14, 5, 0, Math.PI * 2);
-    context.fill();
+    context.stroke();
+    // Number on the jersey, big and white.
     context.fillStyle = '#ffffff';
-    context.font = `bold 13px ${FONT}`;
+    context.font = `bold 19px ${FONT}`;
     context.textAlign = 'center';
-    context.fillText(String(p.number), p.x, p.y - dive - 5);
+    context.fillText(String(p.number), cx, cy + 14);
     if (p.keeper) {
       context.fillStyle = PALETTE.gold;
-      context.font = `bold 10px ${FONT}`;
-      context.fillText('GK', p.x, p.y - dive - 30);
+      context.font = `bold 13px ${FONT}`;
+      context.fillText('GK', cx, cy - 40);
     }
     if (isControlled) {
-      text('YOU', p.x, p.y - 40, 12, PALETTE.youRing, 'center');
+      text('YOU', cx, cy - 44, 13, PALETTE.youRing, 'center');
       // Stamina bar under the controlled player.
-      const w = 44;
+      const w = 56;
       context.fillStyle = 'rgba(0,0,0,0.55)';
-      context.fillRect(p.x - w / 2, p.y + 26, w, 6);
+      context.fillRect(cx - w / 2, p.y + 40, w, 7);
       context.fillStyle = p.stamina < 25 ? PALETTE.staminaLow : PALETTE.stamina;
-      context.fillRect(p.x - w / 2, p.y + 26, (w * p.stamina) / 100, 6);
+      context.fillRect(cx - w / 2, p.y + 40, (w * p.stamina) / 100, 7);
     }
   }
 
@@ -196,32 +224,34 @@ export function createRenderer(canvas) {
     const b = state.ball;
     const h = b.z * 0.35;
     // Big soft shadow on the ground, bright ball above it: the ball reads at a glance.
-    context.fillStyle = 'rgba(0,0,0,0.4)';
+    // Drawn ~1.35x the physics radius so it still reads in the small frames.
+    context.fillStyle = 'rgba(0,0,0,0.45)';
     context.beginPath();
-    context.ellipse(b.x + 3, b.y + 9, 11, 5, 0, 0, Math.PI * 2);
+    context.ellipse(b.x + 4, b.y + 14, 18, 8, 0, 0, Math.PI * 2);
     context.fill();
     // During a goal the ball gets a gold glow so the goal moment pops.
     if (state.phase === PHASE_GOAL) {
-      context.fillStyle = 'rgba(242,201,76,0.4)';
+      context.fillStyle = 'rgba(242,201,76,0.45)';
       context.beginPath();
-      context.arc(b.x, b.y - h, 20, 0, Math.PI * 2);
+      context.arc(b.x, b.y - h, 30, 0, Math.PI * 2);
       context.fill();
     }
-    context.fillStyle = 'rgba(255,255,255,0.35)';
+    // Dark outline so the white ball never dissolves into the white lines.
+    context.fillStyle = 'rgba(0,0,0,0.55)';
     context.beginPath();
-    context.arc(b.x, b.y - h, 13, 0, Math.PI * 2);
+    context.arc(b.x, b.y - h, 18, 0, Math.PI * 2);
     context.fill();
     context.fillStyle = PALETTE.ball;
     context.beginPath();
-    context.arc(b.x, b.y - h, 10, 0, Math.PI * 2);
+    context.arc(b.x, b.y - h, 16, 0, Math.PI * 2);
     context.fill();
     context.fillStyle = '#222';
     context.beginPath();
-    context.arc(b.x - 2, b.y - h - 2, 3, 0, Math.PI * 2);
+    context.arc(b.x - 4, b.y - h - 3, 4.5, 0, Math.PI * 2);
     context.fill();
     context.fillStyle = '#222';
     context.beginPath();
-    context.arc(b.x + 3, b.y - h + 3, 2, 0, Math.PI * 2);
+    context.arc(b.x + 5, b.y - h + 4, 3.5, 0, Math.PI * 2);
     context.fill();
   }
 
@@ -339,7 +369,8 @@ export function createRenderer(canvas) {
       drawPanel('NIGHT LEAGUE', [
         `${home.name}  vs  ${away.name}`,
         '5-a-side under the lights · 2 halves · first to 3 wins',
-        '12 teams · 3 formations · 8 set-piece routines · 4 weathers',
+        `${FORMATIONS[state.formation].name} · ${WEATHERS[state.weather].name} · 8 set-piece routines`,
+        '1 home team · 2 away team · 3 formation · 4 weather',
         'Move WASD · Pass Space · Hold Shift to shoot · Tackle Space',
         'Draw at full time goes to penalties',
       ], 'Press Space or click to kick off');

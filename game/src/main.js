@@ -1,7 +1,13 @@
+// Night League: 5v5 night soccer. 12 teams, 3 formations, 4 weathers,
+// 8 set-piece routines, stamina, 2x90s halves, first to 3, penalties on a
+// draw with sudden death. AI holds formation, presses in twos, builds up
+// and shoots in range; keeper dives with one save roll per shot; the ball
+// goes out for real throw-ins, corners and goal kicks.
+//
 // Boot and the one loop: input is read every frame, the world advances in fixed 1/60 s
 // steps (several in a slow frame, none in a fast one), and the renderer paints what is
 // there. Screens: title, play, halftime, penalties, paused, over. Team, formation and
-// weather are picked on the title screen with 1/2/3 and arrow keys; the match itself
+// weather are picked on the title screen with 1/2/3/4; the match itself
 // is WASD + Space + Shift.
 //
 // ?seed=N fixes the random pattern. ?shot=goal|kickoff|battle|final (with &seed=N)
@@ -66,12 +72,18 @@ function runGame() {
 
     if (screen === SCREEN_TITLE) {
       if (actions & ACTION_CONFIRM) { startMatch(); return; }
-      // Title picks: 1/2/3 cycle team, F formation, W weather.
+      // Title picks: 1 home team, 2 away team, 3 formation, 4 weather.
+      // Sync the world state so the title panel shows the picks.
       if (taken.penaltyAim !== null) {
         const pick = taken.penaltyAim + 2;
         if (pick === 1) homeTeam = (homeTeam + 1) % TEAMS.length;
         if (pick === 2) awayTeam = (awayTeam + 1) % TEAMS.length;
         if (pick === 3) formation = (formation + 1) % FORMATIONS.length;
+        if (pick === 4) weather = (weather + 1) % WEATHERS.length;
+        world.state.homeTeam = homeTeam;
+        world.state.awayTeam = awayTeam;
+        world.state.formation = formation;
+        world.state.weather = weather;
       }
       renderer.draw(world.state, SCREEN_TITLE, null);
       return;

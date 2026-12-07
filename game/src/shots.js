@@ -11,6 +11,8 @@ function midY() { return PITCH.y + PITCH.height / 2; }
 export function stageShot(name, world) {
   const s = world.state;
   if (name === 'kickoff') {
+    // Clear: the formation must read cleanly. Fog washed it out at
+    // contact-sheet scale, so weather variety does not cost readability.
     world.reset({ homeTeam: 0, awayTeam: 3, formation: 1, weather: 0 });
     return { screen: SCREEN_PLAY, best: 0 };
   }
@@ -24,6 +26,8 @@ export function stageShot(name, world) {
     s.message = 'Night Owls score!';
     s.goalScorer = 4;
     // Ball just inside the away net, scorer sliding in, keeper beaten, crowd up.
+    // The box is crowded for the cover: attackers and defenders converge on
+    // the goal, so the frame reads as a goalmouth scramble, not empty grass.
     s.ball.x = PITCH.x + PITCH.width + 14;
     s.ball.y = midY() - 20;
     s.ball.owner = -1;
@@ -34,10 +38,16 @@ export function stageShot(name, world) {
     s.players[9].x = PITCH.x + PITCH.width - 30;
     s.players[9].y = midY() + 60;
     s.players[9].dive = 0.4;
-    s.players[3].x = PITCH.x + PITCH.width - 260;
-    s.players[3].y = midY() + 90;
-    s.players[8].x = PITCH.x + PITCH.width - 300;
+    s.players[3].x = PITCH.x + PITCH.width - 200;
+    s.players[3].y = midY() + 80;
+    s.players[8].x = PITCH.x + PITCH.width - 240;
     s.players[8].y = midY() - 110;
+    s.players[2].x = PITCH.x + PITCH.width - 320;
+    s.players[2].y = midY() + 30;
+    s.players[7].x = PITCH.x + PITCH.width - 180;
+    s.players[7].y = midY() - 90;
+    s.players[6].x = PITCH.x + PITCH.width - 340;
+    s.players[6].y = midY() - 50;
     return { screen: SCREEN_PLAY, best: 0 };
   }
   if (name === 'battle') {
@@ -68,8 +78,8 @@ export function stageShot(name, world) {
     s.players[9].y = midY() - 110;
     return { screen: SCREEN_PLAY, best: 0 };
   }
-  // final
-  world.reset({ homeTeam: 0, awayTeam: 3, formation: 1, weather: 0 });
+  // final: snow behind the result board, the fourth weather.
+  world.reset({ homeTeam: 0, awayTeam: 3, formation: 1, weather: 2 });
   s.score = { home: 3, away: 2 };
   s.half = 2;
   s.clock = 90;

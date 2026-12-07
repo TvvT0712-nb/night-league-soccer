@@ -52,11 +52,12 @@ export const TEAMS = [
   { name: 'Forest Kings', short: 'FRK', color: '#386641', dark: '#1c331f', speed: 0.9, power: 1.08 },
 ];
 
-/** 3 formations, each a real choice: shape changes where teammates stand and run. */
+/** 3 formations, each a real choice: the line height and the shape are
+genuinely different, so picking one changes where the team stands and runs. */
 export const FORMATIONS = [
-  { name: 'Attack 2-1-1', spots: [[0.16, 0.5], [0.38, 0.28], [0.38, 0.72], [0.62, 0.5], [0.82, 0.5]] },
-  { name: 'Balance 1-2-1', spots: [[0.16, 0.5], [0.4, 0.35], [0.4, 0.65], [0.62, 0.5], [0.84, 0.5]] },
-  { name: 'Defend 1-1-2', spots: [[0.16, 0.5], [0.34, 0.5], [0.58, 0.3], [0.58, 0.7], [0.84, 0.5]] },
+  { name: 'Attack 2-1-1', spots: [[0.16, 0.5], [0.48, 0.24], [0.48, 0.76], [0.68, 0.5], [0.9, 0.5]] },
+  { name: 'Balance 1-2-1', spots: [[0.16, 0.5], [0.36, 0.32], [0.36, 0.68], [0.58, 0.5], [0.82, 0.5]] },
+  { name: 'Defend 1-1-2', spots: [[0.16, 0.5], [0.26, 0.5], [0.5, 0.28], [0.5, 0.72], [0.78, 0.5]] },
 ];
 
 /** 4 weathers. Rain and snow change the ball and the legs, not just the sky. */

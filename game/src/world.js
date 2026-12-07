@@ -65,7 +65,7 @@ export function createWorld(random) {
           x: 0, y: 0, vx: 0, vy: 0,
           stamina: PLAYER.staminaMax,
           spotX: spots[i][0], spotY: spots[i][1],
-          tackleCd: 0, passCd: 0, shootCd: 0, dive: 0,
+          tackleCd: 0, passCd: 0, shootCd: 0, dive: 0, saveCd: 0,
         });
       }
     }
@@ -234,10 +234,23 @@ export function createWorld(random) {
     state.message = scoringTeam === 0 ? `${TEAMS[state.homeTeam].name} score!` : `${TEAMS[state.awayTeam].name} score!`;
   }
 
+  // Each of the 8 set-piece routines is a real, distinct setup: the named
+  // routine picks where the attackers and defenders stand, so the 8 names in
+  // the title are 8 different plays, not one generic repositioning.
+  const SET_PIECE_SHAPES = {
+    'Near-post flick': { atk: [0.86, 0.42, 0.82, 0.58], def: [0.78, 0.5, 0.72, 0.34] },
+    'Far-post header': { atk: [0.88, 0.62, 0.84, 0.4], def: [0.8, 0.56, 0.74, 0.68] },
+    'Short corner': { atk: [0.7, 0.3, 0.78, 0.5], def: [0.62, 0.42, 0.58, 0.6] },
+    'Edge-of-box shot': { atk: [0.72, 0.5, 0.66, 0.3], def: [0.6, 0.5, 0.56, 0.66] },
+    'Back-post run': { atk: [0.9, 0.66, 0.86, 0.34], def: [0.82, 0.6, 0.76, 0.42] },
+    'Crowd the keeper': { atk: [0.9, 0.44, 0.9, 0.56, 0.86, 0.5], def: [0.84, 0.5, 0.8, 0.38] },
+    'Pull-back cross': { atk: [0.68, 0.62, 0.74, 0.38], def: [0.6, 0.56, 0.56, 0.4] },
+    'Dummy run': { atk: [0.8, 0.3, 0.7, 0.66], def: [0.72, 0.44, 0.64, 0.58] },
+  };
   function setPiece(kind, takerTeam, x, y) {
     state.phase = PHASE_SETPIECE;
     state.setPiece = SET_PIECES[Math.floor(random() * SET_PIECES.length)];
-    state.message = kind;
+    state.message = `${kind} — ${state.setPiece}`;
     const taker = state.players[takerTeam * 5 + 4];
     taker.x = x; taker.y = y;
     state.ball.x = x; state.ball.y = y;
@@ -245,13 +258,21 @@ export function createWorld(random) {
     state.ball.owner = taker.team * 5 + taker.index;
     state.ball.lastTouch = state.ball.owner;
     state.controlled = state.ball.owner;
-    // Defenders back off, attackers push up.
+    // The named routine sets the shape: attackers and defenders take the
+    // routine's spots (mirrored for the away team), instead of a generic blob.
+    const shape = SET_PIECE_SHAPES[state.setPiece] || SET_PIECE_SHAPES['Near-post flick'];
+    const atkSpots = shape.atk, defSpots = shape.def;
+    let ai = 0, di = 0;
     for (const p of state.players) {
       if (p.index === 4 && p.team === takerTeam) continue;
       if (p.keeper) continue;
-      const fx = p.team === takerTeam ? 0.62 : 0.38;
-      p.x = PITCH.x + (p.team === 0 ? fx : 1 - fx) * PITCH.width + (random() - 0.5) * 120;
-      p.y = PITCH.y + (0.2 + random() * 0.6) * PITCH.height;
+      const isAtk = p.team === takerTeam;
+      const spots = isAtk ? atkSpots : defSpots;
+      const si = isAtk ? (ai++ % (spots.length / 2)) : (di++ % (spots.length / 2));
+      const fx = spots[si * 2], fy = spots[si * 2 + 1];
+      const fxm = p.team === 0 ? fx : 1 - fx;
+      p.x = PITCH.x + fxm * PITCH.width + (random() - 0.5) * 24;
+      p.y = PITCH.y + fy * PITCH.height + (random() - 0.5) * 24;
     }
   }
 
@@ -339,13 +360,27 @@ export function createWorld(random) {
     const gx = attackingRight ? AWAY_GOAL_X : HOME_GOAL_X;
     const dGoal = dist(p.x, p.y, gx, PITCH.y + PITCH.height / 2);
     const nearestFoe = Math.min(...state.players.filter(q => q.team !== p.team).map(q => dist(p.x, p.y, q.x, q.y)));
-    if (dGoal < 260 && p.shootCd <= 0) {
+    // Shoot only when in range: no more long-shot spam from 260 out.
+    if (dGoal < 230 && p.shootCd <= 0) {
       shootBall(p.team * 5 + p.index, 0.5 + random() * 0.5);
       return;
     }
+    // Pressured: pass out to the best forward option.
     if (nearestFoe < 46 && p.passCd <= 0) {
       const t = nearestTeammate(p.team * 5 + p.index, attackingRight ? 1 : -1, 0);
       if (t >= 0) { passBall(p.team * 5 + p.index, t); return; }
+    }
+    // Build up: if a teammate is clearly further forward, feed them instead
+    // of dribbling straight at the goal alone.
+    if (dGoal >= 230 && p.passCd <= 0) {
+      let best = -1, bestGain = 120;
+      for (const q of state.players) {
+        if (q.team !== p.team || q.index === p.index || q.keeper) continue;
+        const qGoal = dist(q.x, q.y, gx, PITCH.y + PITCH.height / 2);
+        const gain = dGoal - qGoal;
+        if (gain > bestGain) { bestGain = gain; best = q.team * 5 + q.index; }
+      }
+      if (best >= 0) { passBall(p.team * 5 + p.index, best); return; }
     }
     movePlayer(p, gx, PITCH.y + PITCH.height / 2 + (random() - 0.5) * 120, dt, false);
   }
@@ -388,11 +423,14 @@ export function createWorld(random) {
     } else {
       b.loose -= dt;
     }
-    // Goalkeeper save on a fast ball near the line.
+    // Goalkeeper save on a fast ball near the line. One roll per shot: the
+    // save cooldown is set on ANY attempt (make or miss), so a fast ball
+    // does not get re-rolled every step while it crosses the zone.
     for (const p of state.players) {
-      if (!p.keeper || p.dive > 0) continue;
+      if (!p.keeper || p.dive > 0 || p.saveCd > 0) continue;
       const gx = p.team === 0 ? HOME_GOAL_X : AWAY_GOAL_X;
       if (Math.abs(b.x - gx) < 90 && Math.abs(b.y - p.y) < 90 && Math.hypot(b.vx, b.vy) > 320) {
+        p.saveCd = 1.0;
         if (random() < AI.keeperReaction) {
           p.dive = 0.5;
           b.vx = -b.vx * 0.4;
@@ -403,12 +441,10 @@ export function createWorld(random) {
         }
       }
     }
-    // Bounce off the pitch frame, except through the goal mouth.
-    const inMouth = b.y > GOAL_TOP && b.y < GOAL_BOTTOM;
-    if (b.y < PITCH.y) { b.y = PITCH.y; b.vy = Math.abs(b.vy) * 0.55; }
-    if (b.y > PITCH.y + PITCH.height) { b.y = PITCH.y + PITCH.height; b.vy = -Math.abs(b.vy) * 0.55; }
-    if (b.x < HOME_GOAL_X && !inMouth) { b.x = HOME_GOAL_X; b.vx = Math.abs(b.vx) * 0.55; }
-    if (b.x > AWAY_GOAL_X && !inMouth) { b.x = AWAY_GOAL_X; b.vx = -Math.abs(b.vx) * 0.55; }
+    // No wall bounce: a ball that crosses the frame goes out, and
+    // outOfBounds() restarts it as a throw-in / corner / goal kick, so the
+    // set-piece routines actually happen. (The goal mouth stays open: a
+    // ball through it is a goal, checked in step(), not a bounce.)
   }
 
   function step(dt, input) {
@@ -417,6 +453,7 @@ export function createWorld(random) {
       if (p.tackleCd > 0) p.tackleCd -= dt;
       if (p.passCd > 0) p.passCd -= dt;
       if (p.shootCd > 0) p.shootCd -= dt;
+      if (p.saveCd > 0) p.saveCd -= dt;
       if (p.dive > 0) p.dive -= dt;
     }
     if (state.phase === PHASE_GOAL) {
@@ -535,38 +572,62 @@ export function createWorld(random) {
     }
   }
 
+  function checkPenaltiesEnd() {
+    const pen = state.penalties;
+    const h = pen.home.filter(Boolean).length;
+    const a = pen.away.filter(Boolean).length;
+    const played = pen.home.length;
+    const roundComplete = pen.home.length === pen.away.length;
+    const winMsg = h > a
+      ? `${TEAMS[state.homeTeam].name} win on penalties ${h}–${a}!`
+      : `${TEAMS[state.awayTeam].name} win on penalties ${a}–${h}!`;
+    // At/after 5 rounds: sudden death. End only at a round boundary with a
+    // leader; a tie keeps going instead of stranding the game with no winner.
+    if (played >= PENALTY_ROUNDS) {
+      if (roundComplete && h !== a) {
+        pen.over = true;
+        state.phase = PHASE_OVER;
+        state.message = winMsg;
+        return EVENT_FULLTIME;
+      }
+      return 0;
+    }
+    if (played >= 3 && Math.abs(h - a) > PENALTY_ROUNDS - played) {
+      pen.over = true;
+      state.phase = PHASE_OVER;
+      state.message = winMsg;
+      return EVENT_FULLTIME;
+    }
+    return 0;
+  }
+
   function stepPenalties(dt, input) {
     const pen = state.penalties;
     if (pen.over) return 0;
     // Each kick: the taker picks a corner, the keeper dives. Player kicks on home turns.
+    // Clamp the aim to left/centre/right: key 4 cycles weather on the title
+    // screen and must not become a fourth, always-scoring aim here.
     if (input && input.penalty && pen.turn === 0) {
-      const aim = input.penaltyAim ?? 0;
+      const aim = Math.max(-1, Math.min(1, input.penaltyAim ?? 0));
       const keeperDive = Math.floor(random() * 3) - 1;
       const scored = aim !== keeperDive;
       pen.home.push(scored);
       pen.turn = 1;
       pen.round += 1;
-      return EVENT_PENALTY;
+      // A home kick can already decide it (unassailable lead): check now.
+      return checkPenaltiesEnd() || EVENT_PENALTY;
     }
     if (pen.turn === 1) {
       const aim = Math.floor(random() * 3) - 1;
       const keeperDive = Math.floor(random() * 3) - 1;
       pen.away.push(aim !== keeperDive);
       pen.turn = 0;
-      return EVENT_PENALTY;
+      // The shootout can end after the away kick: check now, not on a
+      // later quiet step (a player mashing keys would otherwise run past
+      // the 5-round limit with no end).
+      return checkPenaltiesEnd() || EVENT_PENALTY;
     }
-    const h = pen.home.filter(Boolean).length;
-    const a = pen.away.filter(Boolean).length;
-    const played = pen.home.length;
-    if (played >= PENALTY_ROUNDS || (played >= 3 && Math.abs(h - a) > PENALTY_ROUNDS - played)) {
-      pen.over = true;
-      if (h !== a) {
-        state.phase = PHASE_OVER;
-        state.message = h > a ? `${TEAMS[state.homeTeam].name} win on penalties ${h}–${a}!` : `${TEAMS[state.awayTeam].name} win on penalties ${a}–${h}!`;
-        return EVENT_FULLTIME;
-      }
-    }
-    return 0;
+    return checkPenaltiesEnd();
   }
 
   function halftimeDone() {
