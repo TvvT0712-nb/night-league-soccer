@@ -63,6 +63,10 @@ export function createWorld(random) {
           team, index: i, number: i === 0 ? 1 : i + 1,
           keeper: i === 0,
           x: 0, y: 0, vx: 0, vy: 0,
+          // Facing direction (radians): home attacks right, away left.
+          // Updated in movePlayer whenever the player moves; the renderer
+          // offsets the head toward it so the figure reads as running.
+          face: team === 0 ? 0 : Math.PI,
           stamina: PLAYER.staminaMax,
           spotX: spots[i][0], spotY: spots[i][1],
           tackleCd: 0, passCd: 0, shootCd: 0, dive: 0, saveCd: 0,
@@ -148,6 +152,7 @@ export function createWorld(random) {
     }
     p.x += (dx / d) * sp * dt;
     p.y += (dy / d) * sp * dt;
+    p.face = Math.atan2(dy, dx);
     p.x = clamp(p.x, PITCH.x - 30, PITCH.x + PITCH.width + 30);
     p.y = clamp(p.y, PITCH.y - 20, PITCH.y + PITCH.height + 20);
   }
@@ -270,7 +275,11 @@ export function createWorld(random) {
       const spots = isAtk ? atkSpots : defSpots;
       const si = isAtk ? (ai++ % (spots.length / 2)) : (di++ % (spots.length / 2));
       const fx = spots[si * 2], fy = spots[si * 2 + 1];
-      const fxm = p.team === 0 ? fx : 1 - fx;
+      // Mirror by the team TAKING the set piece (which goal is being
+      // attacked), not by each player's own team: mirroring per player put
+      // the defending team at the wrong end of the pitch, next to the
+      // corner taker instead of the goal they defend.
+      const fxm = takerTeam === 0 ? fx : 1 - fx;
       p.x = PITCH.x + fxm * PITCH.width + (random() - 0.5) * 24;
       p.y = PITCH.y + fy * PITCH.height + (random() - 0.5) * 24;
     }
@@ -292,12 +301,16 @@ export function createWorld(random) {
       const goalY = b.y > GOAL_TOP && b.y < GOAL_BOTTOM;
       if (!goalY) {
         if (lastTeam === (attackingRight ? 0 : 1)) {
+          // Attacker last touched it and it went out over the goal line:
+          // goal kick for the defending team, ball in the goal area.
+          const gx = attackingRight ? AWAY_GOAL_X - 60 : HOME_GOAL_X + 60;
+          setPiece('Goal kick', 1 - lastTeam, gx, PITCH.y + PITCH.height / 2);
+        } else {
+          // Defender last touched it and it went out over the goal line:
+          // corner for the attacking team, ball at the corner.
           const cx = attackingRight ? AWAY_GOAL_X - 14 : HOME_GOAL_X + 14;
           const cy = b.y < PITCH.y + PITCH.height / 2 ? PITCH.y + 14 : PITCH.y + PITCH.height - 14;
           setPiece('Corner', 1 - lastTeam, cx, cy);
-        } else {
-          const gx = attackingRight ? AWAY_GOAL_X - 60 : HOME_GOAL_X + 60;
-          setPiece('Goal kick', 1 - lastTeam, gx, PITCH.y + PITCH.height / 2);
         }
         return true;
       }
@@ -592,11 +605,20 @@ export function createWorld(random) {
       }
       return 0;
     }
-    if (played >= 3 && Math.abs(h - a) > PENALTY_ROUNDS - played) {
-      pen.over = true;
-      state.phase = PHASE_OVER;
-      state.message = winMsg;
-      return EVENT_FULLTIME;
+    // Early win: a side wins once the other cannot catch up even by scoring
+    // every remaining kick. Count each side's OWN remaining kicks: after a
+    // home kick (mid-round) the away side still has this round's kick plus
+    // the rest, so a shared "rounds left" number ended it a kick too early
+    // when the lead was exactly the away side's remaining kicks.
+    if (played >= 3) {
+      const homeLeft = PENALTY_ROUNDS - pen.home.length;
+      const awayLeft = PENALTY_ROUNDS - pen.away.length;
+      if (h > a + awayLeft || a > h + homeLeft) {
+        pen.over = true;
+        state.phase = PHASE_OVER;
+        state.message = winMsg;
+        return EVENT_FULLTIME;
+      }
     }
     return 0;
   }

@@ -36,7 +36,17 @@ export const AI = {
   mistake: 0.06,
 };
 
-/** 12 fictional clubs. speed/power are 0.85..1.15 multipliers, so teams really differ. */
+/** Shirt-number names for the result board: the man of the match is a named
+player, not a number. Indexed by p.index (0 = keeper). */
+export const PLAYER_NAMES = ['R. Fox', 'K. Osei', 'M. Lindqvist', 'J. Park', 'T. Novak'];
+
+/** Muted crowd colours: skin tones, desaturated shirts and dark hair, so a
+stand reads as people instead of a lit pixel board. */
+export const CROWD_COLORS = [
+  '#c9a186', '#8a6f5c', '#e8c39a', '#5c4a3a',
+  '#7a8aa0', '#a08a7a', '#6a7a5a', '#9a7a8a',
+  '#4a5a7a', '#8a5a4a', '#b0a090', '#3a3a4a',
+];
 export const TEAMS = [
   { name: 'Night Owls', short: 'NWO', color: '#e63946', dark: '#8f1d27', speed: 1.0, power: 1.0 },
   { name: 'Harbour Lights', short: 'HBL', color: '#2a9d8f', dark: '#1a5c54', speed: 1.06, power: 0.94 },
@@ -48,7 +58,7 @@ export const TEAMS = [
   { name: 'Emerald City', short: 'EMC', color: '#06d6a0', dark: '#046b50', speed: 0.96, power: 1.06 },
   { name: 'Silver Wolves', short: 'SLV', color: '#adb5bd', dark: '#5c636b', speed: 1.04, power: 0.98 },
   { name: 'Crimson Tide', short: 'CRT', color: '#ef476f', dark: '#7d1f38', speed: 0.92, power: 1.12 },
-  { name: 'Thunderbolts', short: 'THB', color: '#ffd60a', dark: '#8a6d00', speed: 1.12, power: 0.88 },
+  { name: 'Thunderbolts', short: 'THB', color: '#7209b7', dark: '#3d0660', speed: 1.12, power: 0.88 },
   { name: 'Forest Kings', short: 'FRK', color: '#386641', dark: '#1c331f', speed: 0.9, power: 1.08 },
 ];
 
@@ -90,6 +100,8 @@ export const PALETTE = {
   muted: '#9aa5b8',
   gold: '#f2c94c',
   youRing: '#ffd60a',
+  keeper: '#ffd60a',
+  keeperDark: '#8a6d00',
   stamina: '#06d6a0',
   staminaLow: '#ef476f',
   passLine: 'rgba(255,214,10,0.85)',

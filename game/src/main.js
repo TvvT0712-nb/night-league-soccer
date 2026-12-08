@@ -37,7 +37,7 @@ function runShot(name) {
   const scene = stageShot(name, world);
   let painted = 0;
   function paint() {
-    renderer.draw(world.state, scene.screen, null);
+    renderer.draw(world.state, scene.screen, scene.camera ? { camera: scene.camera } : null);
     painted += 1;
     if (painted < 2) requestAnimationFrame(paint);
     else window.__shotReady = true;
